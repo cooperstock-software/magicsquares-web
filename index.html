@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cooperstock Software Magic Squares</title>
+<style>
+	:root {
+		--bg: #f6f6f4;
+		--panel: #ffffff;
+		--text: #1d1d1f;
+		--muted: #5f6368;
+		--line: #c9c9c6;
+		--grid: #8a8a87;
+		--frame: #1d1d1f;
+		--accent: #2459c9;
+		--accent-text: #ffffff;
+		--latest: #fff1b8;
+		--good: #1e7a3c;
+		--bad: #b3261e;
+		color-scheme: light;
+	}
+	@media (prefers-color-scheme: dark) {
+		:root:not([data-theme="light"]) {
+			--bg: #17181a;
+			--panel: #222326;
+			--text: #ececec;
+			--muted: #a4a7ab;
+			--line: #44464a;
+			--grid: #6d7075;
+			--frame: #e2e2e2;
+			--accent: #6f9cff;
+			--accent-text: #0d1426;
+			--latest: #5a4a12;
+			--good: #6fcf8f;
+			--bad: #ff8a80;
+			color-scheme: dark;
+		}
+	}
+	:root[data-theme="dark"] {
+		--bg: #17181a; --panel: #222326; --text: #ececec; --muted: #a4a7ab; --line: #44464a; --grid: #6d7075;
+		--frame: #e2e2e2; --accent: #6f9cff; --accent-text: #0d1426; --latest: #5a4a12; --good: #6fcf8f; --bad: #ff8a80;
+		color-scheme: dark;
+	}
+
+	* { box-sizing: border-box; }
+	body {
+		margin: 0;
+		background: var(--bg);
+		color: var(--text);
+		font: 16px/1.5 Tahoma, "Helvetica Neue", Arial, Verdana, "DejaVu Sans", "Liberation Sans", sans-serif;
+	}
+	main { max-width: 760px; margin: 0 auto; padding: 20px 16px 32px; }
+	h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 14px; }
+	h1 span { display: inline-block; }   /* if it doesn't fit on one line, it breaks between the two pairs of words */
+
+	/* the options, always at the top */
+	#options {
+		background: var(--panel);
+		border: 1px solid var(--line);
+		border-radius: 10px;
+		padding: 14px 16px;
+	}
+	/* the labels in one column as wide as the longer one, with each list just to the right of it */
+	.fields {
+		display: grid;
+		grid-template-columns: max-content max-content;
+		align-items: center;
+		gap: 10px 14px;
+		margin-bottom: 12px;
+	}
+	.option { display: contents; }
+	select {
+		font: inherit;
+		color: inherit;
+		background: var(--panel);
+		border: 1px solid var(--line);
+		border-radius: 6px;
+		padding: 4px 8px;
+		min-width: 5.5em;
+	}
+	.buttons { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+	button {
+		font: inherit;
+		color: var(--text);
+		background: var(--panel);
+		border: 1px solid var(--line);
+		border-radius: 6px;
+		padding: 6px 16px;
+		cursor: pointer;
+	}
+	button.default { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+	button:hover { filter: brightness(0.95); }
+	button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+	/* the area below the options: the square or the help, never both */
+	#content { margin-top: 18px; }
+	#square-section { display: flex; flex-direction: column; align-items: center; }
+	#board-scroll { max-width: 100%; overflow-x: auto; }   /* a big square on a narrow screen scrolls sideways */
+	#board {
+		display: grid;
+		border: 2px solid var(--frame);
+		background: var(--panel);
+		font-variant-numeric: tabular-nums;
+	}
+	#board div {
+		display: flex; align-items: center; justify-content: center;
+		border-right: 1px solid var(--grid);
+		border-bottom: 1px solid var(--grid);
+	}
+	#board div.last-col { border-right: none; }
+	#board div.last-row { border-bottom: none; }
+	#board div.latest { background: var(--latest); }
+	#status { min-height: 1.5em; margin: 10px 0 0; text-align: center; }
+	#status.good { color: var(--good); }
+	#status.bad { color: var(--bad); }
+
+	#help-section {
+		background: var(--panel);
+		border: 1px solid var(--line);
+		border-radius: 10px;
+		padding: 4px 20px 8px;
+	}
+	#help-section p, #help-section li { margin: 12px 0; }
+	#help-section ul { padding-left: 1.3em; }
+	.hint { color: var(--muted); }
+
+	/* on narrow screens, each list goes under its label instead */
+	@media (max-width: 560px) {
+		.fields { grid-template-columns: 1fr; gap: 4px; }
+		.fields select { width: 100%; margin-bottom: 8px; }
+		.buttons button { flex: 1; }
+	}
+</style>
+</head>
+<body>
+<main>
+	<h1><span>Cooperstock Software</span> <span>Magic Squares</span></h1>
+
+	<form id="options" autocomplete="off">
+		<div class="fields">
+			<div class="option">
+				<label for="size">Number of rows and columns</label>
+				<select id="size"></select>
+			</div>
+			<div class="option">
+				<label for="delay">Number of 10ths of a second between placing numbers</label>
+				<select id="delay"></select>
+			</div>
+		</div>
+		<div class="buttons">
+			<button type="submit" id="fill" class="default" accesskey="f"><u>F</u>ill Magic Square</button>
+			<button type="button" id="help" accesskey="h" aria-expanded="false" aria-controls="help-section"><u>H</u>elp</button>
+		</div>
+	</form>
+
+	<div id="content">
+		<section id="square-section" hidden aria-label="Magic square">
+			<div id="board-scroll"><div id="board" role="img"></div></div>
+			<p id="status" role="status" aria-live="polite"></p>
+		</section>
+
+		<section id="help-section" hidden>
+			<p>This program displays the creation of odd number sized magic squares, using a simple standard algorithm.
+			A magic square is an N x N board, with each square filled in with one of the numbers 1 to N squared, with
+			each number used once and only once.</p>
+			<p>In addition, the sums of the numbers in each row of the board, and in each column of the board, and the
+			two main diagonals, must all be the same value. (According to Wikipedia, this definition is of a "normal"
+			magic square.)</p>
+			<p>To use the program, first select your desired choices for "Number of rows and columns" in the square,
+			and "Number of 10ths of a second between placing numbers". Only odd numbers of rows and columns are offered
+			as options, because the algorithm used by the program and described below only works for odd numbers.
+			(There are ways to create magic squares of any size though, except for 2 x 2.) Then click the "Fill Magic
+			Square" button.</p>
+			<p>Here is the simple pattern the program follows to fill in the numbers from 1 to N squared in order:</p>
+			<ul>
+				<li>Start with 1 in the centre column of the top row.</li>
+				<li>In general, move one row up and one column to the right to place the next number in order.</li>
+				<li>When the general move is not possible because it would move above the first row (but you are not in
+				the last column), move to the bottom row in the next column to the right, and place the next number.</li>
+				<li>When the general move is not possible because it would move to the right of the last column (but you
+				are not in the top row), move to the first column in the next row above, and place the next number.</li>
+				<li>When you are in the top right position, move to the position below it and place the next number.</li>
+				<li>When you are trying to follow any other rule, but the cell you want to move into is already filled,
+				move down one cell and place the next number.</li>
+			</ul>
+			<p class="hint" id="keys-hint"></p>
+		</section>
+	</div>
+</main>
+
+<script>
+"use strict";
+
+const SIZES = [3, 5, 7, 9, 11, 13, 15, 17, 19];   // the odd numbers 3 to 19
+const DELAYS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];  // tenths of a second between numbers
+const DEFAULT_SIZE = 3;
+const DEFAULT_DELAY = 3;
+const MAX_CELL = 64;        // the biggest a cell gets, in pixels, however much room there is
+const MIN_CELL = 28;        // the smallest, so the numbers stay readable (the page scrolls if it has to)
+const HELP_SEEN_KEY = "magicSquares.helpSeen";
+const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+	"eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"];
+
+const $ = id => document.getElementById(id);
+const sizeBox = $("size"), delayBox = $("delay"), fillButton = $("fill"), helpButton = $("help");
+const squareSection = $("square-section"), helpSection = $("help-section"), board = $("board"), statusLine = $("status");
+
+// ---------------------------------------------------------------------------
+// The magic square (no page in this part)
+// ---------------------------------------------------------------------------
+
+/** Where the next number goes after the one at row, col (grid holds 0 in each cell not filled yet), following
+ *  the rules in the help, or null if there's no valid place. */
+function nextPosition(grid, row, col) {
+	const n = grid.length;
+	let r, c;
+	if (row === 0 && col === n - 1) {
+		[r, c] = [row + 1, col];                         // in the top right position: the position below it
+	} else {
+		[r, c] = [(row - 1 + n) % n, (col + 1) % n];     // up and right, wrapping round the edges
+		if (grid[r][c]) [r, c] = [row + 1, col];         // already filled: down one cell
+	}
+	if (r >= n || grid[r][c]) return null;
+	return [r, c];
+}
+
+/** The [number, row, column] for each of the numbers 1 to n squared, in order. Throws if the rules run out of
+ *  valid places before then. */
+function* magicMoves(n) {
+	const grid = Array.from({ length: n }, () => new Array(n).fill(0));
+	let row = 0, col = Math.floor(n / 2);              // 1 goes in the centre column of the top row
+	for (let number = 1; number <= n * n; number++) {
+		if (number > 1) {
+			const place = nextPosition(grid, row, col);
+			if (!place) throw new Error(`Something went wrong! There is no valid move for the number ${number} ` +
+				"that doesn't overwrite a number already placed.");
+			[row, col] = place;
+		}
+		grid[row][col] = number;
+		yield [number, row, col];
+	}
+}
+
+/** The sum every row, column and both main diagonals add up to, or null if they're not all the same. */
+function magicSum(values) {
+	const n = values.length;
+	const sums = values.map(row => row.reduce((a, b) => a + b, 0));
+	for (let c = 0; c < n; c++) sums.push(values.reduce((a, row) => a + row[c], 0));
+	sums.push(values.reduce((a, row, i) => a + row[i], 0));
+	sums.push(values.reduce((a, row, i) => a + row[n - 1 - i], 0));
+	return sums.every(s => s === sums[0]) ? sums[0] : null;
+}
+
+/** The question to ask before a fill that would take over a minute, or null if it won't. */
+function longTimeWarning(n, tenths) {
+	const totalTenths = n * n * tenths;
+	if (totalTenths <= 600) return null;
+	const minutes = Math.floor(totalTenths / 600);
+	const word = minutes < NUMBER_WORDS.length ? NUMBER_WORDS[minutes] : String(minutes);
+	return `With these settings, filling the magic square will take over ${word} minute${minutes !== 1 ? "s" : ""}. ` +
+		"Do you want to proceed?";
+}
+
+// ---------------------------------------------------------------------------
+// The page
+// ---------------------------------------------------------------------------
+
+const state = {
+	filling: false,
+	timer: null,      // the pending timer for placing the next number
+	moves: null,
+	n: 0,
+	values: [],
+	cells: [],
+	placed: 0,
+	latest: null,     // the cell most recently filled in
+	hasSquare: false, // a square (finished or not) has been drawn, so closing the help can bring it back
+};
+
+function fillOptions(select, values, chosen) {
+	for (const v of values) select.add(new Option(String(v), String(v), false, v === chosen));
+}
+
+function showSquare(visible) { squareSection.hidden = !visible; }
+
+function showHelp(visible) {
+	helpSection.hidden = !visible;
+	helpButton.setAttribute("aria-expanded", String(visible));
+	helpButton.innerHTML = visible ? "<u>H</u>ide help" : "<u>H</u>elp";
+	if (visible) showSquare(false);
+	else showSquare(state.hasSquare);                    // bring back the square the help was covering, if any
+}
+
+function setFilling(filling) {
+	state.filling = filling;
+	fillButton.innerHTML = filling ? "Stop <u>f</u>illing" : "<u>F</u>ill Magic Square";
+}
+
+function setStatus(text, kind = "") {
+	statusLine.textContent = text;
+	statusLine.className = kind;
+}
+
+/** Stop filling the square part way, saying how far it got (unless quiet, as when the square is taken away). */
+function stopFilling(why = "", quiet = false) {
+	if (!state.filling) return;
+	clearTimeout(state.timer);
+	state.timer = null;
+	setFilling(false);
+	if (state.latest) state.latest.classList.remove("latest");
+	if (!quiet) setStatus(`${why ? why + " " : ""}Stopped after placing ${state.placed} of ${state.n * state.n} numbers.`);
+}
+
+/** Size the cells and numbers so the whole square fits in the page's width and, if there's room, the window's
+ *  height under the options. */
+function sizeBoard() {
+	if (!state.n) return;
+	const n = state.n;
+	const width = $("content").clientWidth;
+	const top = $("content").getBoundingClientRect().top + window.scrollY;
+	const height = window.innerHeight - top - 60;          // leave room for the status line under the square
+	const room = (height - 4) / n >= MIN_CELL ? Math.min(width, height) : width;    // fit the height too if it can
+	const cell = Math.max(MIN_CELL, Math.min(MAX_CELL, Math.floor((room - 4) / n)));
+	const digits = String(n * n).length;
+	board.style.gridTemplateColumns = `repeat(${n}, ${cell}px)`;
+	board.style.gridAutoRows = `${cell}px`;
+	board.style.fontSize = `${Math.round(cell * (digits === 1 ? 0.5 : digits === 2 ? 0.44 : 0.38))}px`;
+}
+
+function drawBoard(n) {
+	board.replaceChildren();
+	state.cells = [];
+	for (let r = 0; r < n; r++) {
+		const row = [];
+		for (let c = 0; c < n; c++) {
+			const cell = document.createElement("div");
+			if (c === n - 1) cell.classList.add("last-col");
+			if (r === n - 1) cell.classList.add("last-row");
+			board.append(cell);
+			row.push(cell);
+		}
+		state.cells.push(row);
+	}
+	board.setAttribute("aria-label", `A ${n} by ${n} magic square`);
+	sizeBoard();
+}
+
+function startFilling() {
+	const n = Number(sizeBox.value), tenths = Number(delayBox.value);
+	const warning = longTimeWarning(n, tenths);
+	if (warning && !window.confirm(warning)) return;
+
+	Object.assign(state, { n, moves: magicMoves(n), values: Array.from({ length: n }, () => new Array(n).fill(0)),
+		placed: 0, latest: null, hasSquare: true });
+	showHelp(false);
+	showSquare(true);
+	drawBoard(n);
+	setStatus("");
+	setFilling(true);
+	const step = () => {
+		state.timer = null;
+		let next;
+		try {
+			next = state.moves.next();
+		} catch (e) {
+			setFilling(false);
+			setStatus(e.message, "bad");
+			return;
+		}
+		const [number, row, col] = next.value;
+		state.values[row][col] = number;
+		state.placed = number;
+		const cell = state.cells[row][col];
+		cell.textContent = String(number);
+		if (state.latest) state.latest.classList.remove("latest");
+		cell.classList.add("latest");
+		state.latest = cell;
+		if (number === n * n) finish();
+		else state.timer = setTimeout(step, tenths * 100);
+	};
+	state.timer = setTimeout(step, 0);
+}
+
+/** All the numbers are in: check that every row, column and main diagonal adds up to the same number. */
+function finish() {
+	setFilling(false);
+	if (state.latest) state.latest.classList.remove("latest");
+	const total = magicSum(state.values);
+	if (total === null) setStatus("Something went wrong! Not all of the rows, columns and main diagonals add up " +
+		"to the same number!", "bad");
+	else setStatus(`Success: all rows, columns and diagonals add up to the same number, ${total}.`, "good");
+}
+
+/** Take the square off the page altogether. */
+function closeSquare() {
+	stopFilling("", true);
+	state.hasSquare = false;
+	showSquare(false);
+}
+
+/** What the browser's shortcut keys are for the underlined letters, as far as can be told from the browser. */
+function shortcutKeys(letter) {
+	const ua = navigator.userAgent;
+	if (/Android|iPhone|iPad/.test(ua)) return null;          // phones and tablets don't have them
+	if (/Macintosh|Mac OS X/.test(ua)) return `Control+Option+${letter}`;
+	if (/Firefox\//.test(ua)) return `Alt+Shift+${letter}`;
+	return `Alt+${letter}`;
+}
+
+// --- wiring it up ---
+
+fillOptions(sizeBox, SIZES, DEFAULT_SIZE);
+fillOptions(delayBox, DELAYS, DEFAULT_DELAY);
+
+const fillKeys = shortcutKeys("F"), helpKeys = shortcutKeys("H");
+$("keys-hint").textContent = "Pressing Enter fills the magic square, and Escape closes the help or the square." +
+	(fillKeys ? ` In this browser, ${fillKeys} presses the Fill button and ${helpKeys} the Help button.` : "");
+fillButton.title = fillKeys ? `Fill the magic square (${fillKeys})` : "Fill the magic square";
+helpButton.title = helpKeys ? `Show or hide the help (${helpKeys})` : "Show or hide the help";
+
+// Enter anywhere in the options (including on a list) presses the default button, as the form submits
+$("options").addEventListener("submit", event => {
+	event.preventDefault();
+	if (state.filling) stopFilling();
+	else startFilling();
+});
+for (const box of [sizeBox, delayBox]) {
+	box.addEventListener("keydown", event => {
+		if (event.key === "Enter") { event.preventDefault(); $("options").requestSubmit(fillButton); }
+	});
+	box.addEventListener("change", () => stopFilling("The options changed."));
+}
+
+helpButton.addEventListener("click", () => {
+	const opening = helpSection.hidden;
+	if (opening) stopFilling();
+	showHelp(opening);
+});
+
+document.addEventListener("keydown", event => {
+	if (event.key !== "Escape") return;
+	if (!helpSection.hidden) showHelp(false);
+	else if (!squareSection.hidden) closeSquare();
+});
+
+window.addEventListener("resize", sizeBoard);
+
+// show the help the first time someone opens the page
+let seen = false;
+try { seen = localStorage.getItem(HELP_SEEN_KEY) === "1"; } catch (e) { /* storage not available */ }
+if (!seen) {
+	showHelp(true);
+	try { localStorage.setItem(HELP_SEEN_KEY, "1"); } catch (e) { /* fine: it just shows again next time */ }
+}
+</script>
+</body>
+</html>
