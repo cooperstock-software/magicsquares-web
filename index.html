@@ -99,6 +99,7 @@
 	#board-scroll { max-width: 100%; overflow-x: auto; }   /* a big square on a narrow screen scrolls sideways */
 	#board {
 		display: grid;
+		width: max-content;      /* as wide as its cells, so the border goes round all of them when it scrolls */
 		border: 2px solid var(--frame);
 		background: var(--panel);
 		font-variant-numeric: tabular-nums;
