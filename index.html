@@ -162,8 +162,8 @@
 
 		<section id="help-section" hidden>
 			<p>This program displays the creation of odd number sized magic squares, using a simple standard algorithm.
-			A magic square is an N x N board, with each square filled in with one of the numbers 1 to N squared, with
-			each number used once and only once.</p>
+			A magic square is an N × N board, with each square filled in with one of the numbers 1 to N², with each
+			number used once and only once.</p>
 			<p>In addition, the sums of the numbers in each row of the board, and in each column of the board, and the
 			two main diagonals, must all be the same value. (According to Wikipedia, this definition is of a "normal"
 			magic square.)</p>
@@ -172,7 +172,9 @@
 			as options, because the algorithm used by the program and described below only works for odd numbers.
 			(There are ways to create magic squares of any size though, except for 2 x 2.) Then click the "Fill Magic
 			Square" button.</p>
-			<p>Here is the simple pattern the program follows to fill in the numbers from 1 to N squared in order:</p>
+			<p>Here is one simple pattern the program can follow to fill in the numbers from 1 to N² in order. In
+			practice, the program randomly chooses one of several variants of this pattern each time it fills a square,
+			which can be reflections or rotations of the pattern below, but the basic idea is the same.</p>
 			<ul>
 				<li>Start with 1 in the centre column of the top row.</li>
 				<li>In general, move one row up and one column to the right to place the next number in order.</li>
@@ -194,8 +196,8 @@
 
 const SIZES = [3, 5, 7, 9, 11, 13, 15, 17, 19];   // the odd numbers 3 to 19
 const DELAYS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];  // tenths of a second between numbers
-const DEFAULT_SIZE = 3;
-const DEFAULT_DELAY = 3;
+const DEFAULT_SIZE = 5;
+const DEFAULT_DELAY = 1;
 const MAX_CELL = 64;        // the biggest a cell gets, in pixels, however much room there is
 const MIN_CELL = 28;        // the smallest, so the numbers stay readable (the page scrolls if it has to)
 const HELP_SEEN_KEY = "magicSquares.helpSeen";
@@ -210,29 +212,56 @@ const squareSection = $("square-section"), helpSection = $("help-section"), boar
 // The magic square (no page in this part)
 // ---------------------------------------------------------------------------
 
+/** The 8 versions of the pattern in the help: its reflections and rotations. One is chosen at random for each
+ *  square. startRow and startCol say where 1 goes: 0 means the first row or column, 1 the middle one, and 2 the
+ *  last. move is the usual move to the next cell, and blockedMove the move when that cell is already filled, or
+ *  when the usual move would go out through a corner. */
+const VARIANTS = [
+	// start at top row centre, standard move is up and right (the pattern in the help)
+	{ startRow: 0, startCol: 1, moveRow: -1, moveCol: 1, blockedMoveRow: 1, blockedMoveCol: 0 },
+	// start at top row centre, standard move is up and left
+	{ startRow: 0, startCol: 1, moveRow: -1, moveCol: -1, blockedMoveRow: 1, blockedMoveCol: 0 },
+	// start at right column, centre row, standard move is down and right
+	{ startRow: 1, startCol: 2, moveRow: 1, moveCol: 1, blockedMoveRow: 0, blockedMoveCol: -1 },
+	// start at right column, centre row, standard move is up and right
+	{ startRow: 1, startCol: 2, moveRow: -1, moveCol: 1, blockedMoveRow: 0, blockedMoveCol: -1 },
+	// start at bottom row, centre column, standard move is down and left
+	{ startRow: 2, startCol: 1, moveRow: 1, moveCol: -1, blockedMoveRow: -1, blockedMoveCol: 0 },
+	// start at bottom row, centre column, standard move is down and right
+	{ startRow: 2, startCol: 1, moveRow: 1, moveCol: 1, blockedMoveRow: -1, blockedMoveCol: 0 },
+	// start at left column, centre row, standard move is up and left
+	{ startRow: 1, startCol: 0, moveRow: -1, moveCol: -1, blockedMoveRow: 0, blockedMoveCol: 1 },
+	// start at left column, centre row, standard move is down and left
+	{ startRow: 1, startCol: 0, moveRow: 1, moveCol: -1, blockedMoveRow: 0, blockedMoveCol: 1 },
+];
+
 /** Where the next number goes after the one at row, col (grid holds 0 in each cell not filled yet), following
- *  the rules in the help, or null if there's no valid place. */
-function nextPosition(grid, row, col) {
+ *  the rules in the help as changed by the variant, or null if there's no valid place. */
+function nextPosition(grid, variant, row, col) {
 	const n = grid.length;
+	const edge = i => i === -1 || i === n;
 	let r, c;
-	if (row === 0 && col === n - 1) {
-		[r, c] = [row + 1, col];                         // in the top right position: the position below it
+	if (edge(row + variant.moveRow) && edge(col + variant.moveCol)) {
+		// the usual move would go out through a corner: make the blocked move instead
+		[r, c] = [row + variant.blockedMoveRow, col + variant.blockedMoveCol];
 	} else {
-		[r, c] = [(row - 1 + n) % n, (col + 1) % n];     // up and right, wrapping round the edges
-		if (grid[r][c]) [r, c] = [row + 1, col];         // already filled: down one cell
+		// the usual move, wrapping round the edges
+		[r, c] = [(row + variant.moveRow + n) % n, (col + variant.moveCol + n) % n];
+		if (grid[r][c]) [r, c] = [row + variant.blockedMoveRow, col + variant.blockedMoveCol];   // already filled
 	}
-	if (r >= n || grid[r][c]) return null;
+	if (r < 0 || r >= n || c < 0 || c >= n || grid[r][c]) return null;
 	return [r, c];
 }
 
-/** The [number, row, column] for each of the numbers 1 to n squared, in order. Throws if the rules run out of
- *  valid places before then. */
-function* magicMoves(n) {
+/** The [number, row, column] for each of the numbers 1 to n squared, in order, following a randomly chosen
+ *  variant of the pattern (or the one given). Throws if the rules run out of valid places before then. */
+function* magicMoves(n, variant = VARIANTS[Math.floor(Math.random() * VARIANTS.length)]) {
 	const grid = Array.from({ length: n }, () => new Array(n).fill(0));
-	let row = 0, col = Math.floor(n / 2);              // 1 goes in the centre column of the top row
+	const place0 = where => (where === 0 ? 0 : where === 1 ? Math.floor(n / 2) : n - 1);
+	let row = place0(variant.startRow), col = place0(variant.startCol);    // where 1 goes
 	for (let number = 1; number <= n * n; number++) {
 		if (number > 1) {
-			const place = nextPosition(grid, row, col);
+			const place = nextPosition(grid, variant, row, col);
 			if (!place) throw new Error(`Something went wrong! There is no valid move for the number ${number} ` +
 				"that doesn't overwrite a number already placed.");
 			[row, col] = place;
