@@ -191,10 +191,11 @@
 				<li>When you are trying to follow any other rule, but the cell you want to move into is already filled,
 				move down one cell and place the next number.</li>
 			</ul>
-			<p>When N is a multiple of 4, the program uses a different method, filling the board one cell at a time, row
-			by row. Picture the board split into 4 × 4 blocks, and in each block, mark the cells on its two diagonals.
-			Count the cells from 1 to N², left to right along each row, starting at the top. A marked cell gets its own
-			count, and every other cell gets N² + 1 minus its count, so 1 swaps with N², 2 with N² − 1, and so on.</p>
+			<p>When N is a multiple of 4, the program uses a different method, in two passes. Picture the board split
+			into 4 × 4 blocks, and in each block, mark the cells on its two diagonals. First it goes forward through the
+			board, left to right along each row starting at the top, counting the cells from 1 to N², and puts the count
+			in each marked cell. Then it comes back the other way, right to left along each row starting at the bottom,
+			counting the cells from 1 to N² again, and puts the count in each cell that isn't marked.</p>
 			<p>When N is even but not a multiple of 4 (6, 10, 14 or 18), the program uses
 			<a href="https://en.wikipedia.org/wiki/Strachey_method_for_magic_squares" target="_blank"
 			rel="noopener">Strachey's method</a>, in two stages. First it fills each quarter of the board as a smaller
@@ -295,16 +296,21 @@ function* oddMoves(n, variant) {
 	}
 }
 
-/** A simple way to fill a square whose size is a multiple of 4: number the cells 1 to n² in reading order, keep
- *  that number in the cells on the diagonals of each 4 x 4 block, and give every other cell n² + 1 minus its
- *  number. The cells are filled row by row. */
+/** A simple way to fill a square whose size is a multiple of 4, in two passes. The marked cells are the ones on
+ *  the diagonals of each 4 x 4 block. First go forward through the cells in reading order, counting 1 to n², and
+ *  put the count in each marked cell. Then come back the other way, from the bottom right, counting 1 to n²
+ *  again, and put the count in each cell that isn't marked. (So a cell that's k-th in reading order ends up with
+ *  k if it's marked, and n² + 1 - k if not.) */
 function* multipleOf4Moves(n) {
 	const inner = i => i % 4 === 1 || i % 4 === 2;       // the middle two of each 4 rows or columns
-	for (let row = 0; row < n; row++) {
-		for (let col = 0; col < n; col++) {
-			const k = row * n + col + 1;
-			yield [inner(row) === inner(col) ? k : n * n + 1 - k, row, col];
-		}
+	const marked = (row, col) => inner(row) === inner(col);
+	for (let count = 1; count <= n * n; count++) {      // forward, from the top left
+		const row = Math.floor((count - 1) / n), col = (count - 1) % n;
+		if (marked(row, col)) yield [count, row, col];
+	}
+	for (let count = 1; count <= n * n; count++) {      // back the other way, from the bottom right
+		const row = Math.floor((n * n - count) / n), col = (n * n - count) % n;
+		if (!marked(row, col)) yield [count, row, col];
 	}
 }
 
