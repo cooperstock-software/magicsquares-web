@@ -218,6 +218,18 @@ const DEFAULT_DELAY = 1;
 const MAX_CELL = 64;        // the biggest a cell gets, in pixels, however much room there is
 const MIN_CELL = 28;        // the smallest, so the numbers stay readable (the page scrolls if it has to)
 const HELP_SEEN_KEY = "magicSquares.helpSeen";
+
+// Settings after the address, as in index.html?novariants (in any mix of upper and lower case):
+//   novariants  always use the standard version of each method, not a random rotation or reflection
+// Anything else there is ignored, since links often pick up parameters added by other sites (like ?fbclid=...),
+// but it's noted in the browser's console in case it's a typing mistake.
+const PAGE_SETTINGS = ["novariants"];
+const pageSettings = [...new URLSearchParams(location.search).keys()].map(key => key.toLowerCase());
+for (const key of pageSettings) {
+	if (!PAGE_SETTINGS.includes(key)) console.warn(`Magic Squares: ignoring unknown setting "${key}" after the ` +
+		`address (it can be ${PAGE_SETTINGS.join(" or ")})`);
+}
+const VARIANTS_ON = !pageSettings.includes("novariants");
 const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
 	"eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"];
 
@@ -270,15 +282,17 @@ function nextPosition(grid, variant, row, col) {
 	return [r, c];
 }
 
-const randomVariant = () => VARIANTS[Math.floor(Math.random() * VARIANTS.length)];
+/** A randomly chosen variant of the odd-size pattern, or the standard one if variants is false. */
+const chooseVariant = variants => (variants ? VARIANTS[Math.floor(Math.random() * VARIANTS.length)] : VARIANTS[0]);
 
 /** The [number, row, column] for each cell as the square is filled in, using the method for its size (see the
  *  help). A cell can come up more than once: the second stage of Strachey's method puts a different number in
- *  cells already filled. Throws if the rules run out of valid places before the square is full. */
-function magicMoves(n) {
-	if (n % 2 === 1) return oddMoves(n, randomVariant());
-	if (n % 4 === 0) return multipleOf4Moves(n);
-	return stracheyMoves(n);
+ *  cells already filled. Throws if the rules run out of valid places before the square is full.
+ *  With variants false, always use the standard version of each method rather than a random rotation or reflection. */
+function magicMoves(n, variants = true) {
+	if (n % 2 === 1) return oddMoves(n, chooseVariant(variants));
+	if (n % 4 === 0) return multipleOf4Moves(n, variants);
+	return stracheyMoves(n, variants);
 }
 
 /** Fill an odd-sized square with the numbers 1 to n squared, in order, following one variant of the pattern. */
@@ -304,11 +318,12 @@ function* oddMoves(n, variant) {
  *  again, and put the count in each cell that isn't marked. (So a cell that's k-th in reading order ends up with
  *  k if it's marked, and n² + 1 - k if not.) That's for the first pass starting at the top left and going along
  *  the rows; it can start at any corner and go along the rows or down the columns, chosen at random, which gives
- *  the 8 rotations and reflections of the square. */
-function* multipleOf4Moves(n) {
+ *  the 8 rotations and reflections of the square. With variants false, it always starts at the top left along the
+ *  rows. */
+function* multipleOf4Moves(n, variants = true) {
 	const inner = i => i % 4 === 1 || i % 4 === 2;       // the middle two of each 4 rows or columns
 	const marked = (row, col) => inner(row) === inner(col);
-	const coinToss = () => Math.random() < 0.5;
+	const coinToss = () => variants && Math.random() < 0.5;
 	// The order the first pass visits the cells in. Choosing whether the rows go down or up, whether the columns go
 	// right or left, and whether to go along the rows or down the columns gives the 8 rotations and reflections.
 	const rows = [...Array(n).keys()], cols = [...Array(n).keys()];
@@ -331,10 +346,11 @@ function* multipleOf4Moves(n) {
  *  bottom-left quarters with the next h² numbers each, so the numbers go in in order.
  *  Then some numbers are swapped with the one directly below them in the bottom half: in the leftmost k columns
  *  (except that in the middle row of the top-left quarter, the swapped cells are moved one column to the right),
- *  and in the rightmost k - 1 columns. Each cell that changes comes up again with its new number. */
-function* stracheyMoves(n) {
+ *  and in the rightmost k - 1 columns. Each cell that changes comes up again with its new number.
+ *  With variants false, the quarters always follow the standard pattern. */
+function* stracheyMoves(n, variants = true) {
 	const h = n / 2, k = (n - 2) / 4;
-	const quarter = [...oddMoves(h, randomVariant())];   // worked out in full first, so an error comes before any number
+	const quarter = [...oddMoves(h, chooseVariant(variants))];   // worked out in full first, so an error comes before any number
 	const grid = Array.from({ length: n }, () => new Array(n).fill(0));
 	for (const [i, [top, left]] of [[0, 0], [h, h], [0, h], [h, 0]].entries()) {
 		for (const [number, row, col] of quarter) {
@@ -469,7 +485,7 @@ function startFilling() {
 	const warning = longTimeWarning(n, tenths);
 	if (warning && !window.confirm(warning)) return;
 
-	Object.assign(state, { n, moves: magicMoves(n), values: Array.from({ length: n }, () => new Array(n).fill(0)),
+	Object.assign(state, { n, moves: magicMoves(n, VARIANTS_ON), values: Array.from({ length: n }, () => new Array(n).fill(0)),
 		placed: 0, latest: null, hasSquare: true });
 	showHelp(false);
 	showSquare(true);
